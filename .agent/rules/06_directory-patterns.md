@@ -18,4 +18,3 @@
 - `src/generate-search-index.ts` は検索 index (`public/search-index.json`) を生成する Node スクリプトです。
 - `public/` に静的アセット (`_headers` など) を配置します。
 - `cloudflare.config.ts` (Worker 定義)、`vite.config.ts` (Vite+ / TanStack Start + Cloudflare Vite plugin)、`panda.config.ts` (Panda CSS / chlorophyll のプリセット) はリポジトリルートにあります。
-- `patches/` は pnpm の `patchedDependencies` 用のパッチです。

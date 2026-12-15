@@ -6,11 +6,6 @@ allowBuilds:
   es5-ext: false
   "@parcel/watcher": false
 
-# panda の静的解析 (ts-evaluator) が、require を持たない環境で
-# undefined.literal を読んで落ちるのを防ぐ。
-patchedDependencies:
-  ts-evaluator@1.2.0: patches/ts-evaluator@1.2.0.patch
-
 # Vite+ のバージョンはここで一元管理する (vp のバージョンも vite-plus から決まる)
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
