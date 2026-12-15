@@ -21,7 +21,7 @@
     "@ark-ui/react": "5.40.3",
     "@mdxeditor/editor": "^4.6.3",
     "@mdxeditor/gurx": "^1.2.4",
-    "@morinoparty/chlorophyll-react": "0.5.2",
+    "@morinoparty/chlorophyll-react": "1.1.0",
     "@morinoparty/hagaki": "^0.4.1",
     "@tanstack/react-router": "^1.171.0",
     "@tanstack/react-start": "^1.170.1",
