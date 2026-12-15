@@ -33,9 +33,41 @@ type GeneratedMetadata = {
 // `option` (frontmatter の `option.<key>`) に入る
 export type WikiPost = HagakiPost & GeneratedMetadata;
 
+/**
+ * frontmatter の YAML から読める値。hagaki は未知のキーを `extra` に
+ * `unknown` で持つが、server function の戻り値はシリアライズ可能な型で
+ * なければならないので、YAML が表せる値に絞る。
+ */
+export type FrontmatterValue =
+  | string
+  | number
+  | boolean
+  | null
+  | Date
+  | FrontmatterValue[]
+  | { [key: string]: FrontmatterValue };
+
 // 詳細取得時（bodyあり）。`editor` は frontmatter の編集者リスト
-// (better-auth の user.id の配列)。空・未設定ならログイン済みの全員が編集できる
-export type WikiPostDetail = HagakiPostDetail;
+// (better-auth の user.id の配列)。空・未設定ならログイン済みの全員が編集できる。
+// `extra` は hagaki が知らない frontmatter のキー (保存時にそのまま書き戻される)
+export type WikiPostDetail = Omit<HagakiPostDetail, "extra"> & {
+  extra?: Record<string, FrontmatterValue>;
+};
+
+/**
+ * hagaki の記事詳細を、server function で返せる {@link WikiPostDetail} にする。
+ * `extra` の値は frontmatter の YAML をパースしたものなので、
+ * {@link FrontmatterValue} の範囲に収まる。
+ */
+export function toWikiPostDetail(post: HagakiPostDetail): WikiPostDetail;
+export function toWikiPostDetail(
+  post: HagakiPostDetail | null
+): WikiPostDetail | null;
+export function toWikiPostDetail(
+  post: HagakiPostDetail | null
+): WikiPostDetail | null {
+  return post as WikiPostDetail | null;
+}
 
 export type GetAllPostsOptions = HagakiGetAllPostsOptions;
 

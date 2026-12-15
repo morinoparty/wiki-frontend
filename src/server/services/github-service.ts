@@ -1,7 +1,7 @@
 import type { CommitFile, Committer } from "@morinoparty/hagaki";
 import { committerFromBetterAuth } from "@morinoparty/hagaki/auth/better-auth";
 import { getHagakiClient } from "@/lib/hagaki";
-import { WikiPostDetail } from "@/types/wiki";
+import { toWikiPostDetail, WikiPostDetail } from "@/types/wiki";
 import type { AppSession } from "@/lib/auth";
 import { assertOwnedAssetPath, PostImageError } from "./post-images";
 
@@ -59,7 +59,7 @@ export class GitHubService {
 
   /** uuid 指定で GitHub 上の記事 (未配信の変更を含む) を取得する。 */
   static async getPostByUuid(uuid: string): Promise<WikiPostDetail | null> {
-    return getHagakiClient().posts.getFromRepo(uuid);
+    return toWikiPostDetail(await getHagakiClient().posts.getFromRepo(uuid));
   }
 
   /**

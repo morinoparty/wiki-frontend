@@ -1,5 +1,5 @@
 import { toUrlSlug } from "@morinoparty/hagaki";
-import type { WikiPostDetail } from "@/types/wiki";
+import { toWikiPostDetail, type WikiPostDetail } from "@/types/wiki";
 import { getHagakiClient } from "./hagaki";
 
 /**
@@ -16,10 +16,10 @@ export async function getPostBySlug(
 ): Promise<WikiPostDetail | null> {
   const posts = getHagakiClient().posts;
   const direct = await posts.getBySlug(slug);
-  if (direct) return direct;
+  if (direct) return toWikiPostDetail(direct);
 
   const normalized = toUrlSlug(slug);
   if (normalized === slug) return null;
-  return posts.getBySlug(normalized);
+  return toWikiPostDetail(await posts.getBySlug(normalized));
 }
 

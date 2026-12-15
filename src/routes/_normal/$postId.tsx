@@ -70,9 +70,9 @@ function Post() {
             ? articleImageUrl(post.uuid, post.thumbnail.imageId)
             : undefined
         }
-        category={post.category}
+        category={post.category ?? ""}
         title={post.title}
-        description={post.description}
+        description={post.description ?? ""}
       />
       <PostBody body={post.body} articleId={post.uuid} />
       {contributors && <PostContributors data={contributors} />}
