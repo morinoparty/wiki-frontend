@@ -1,6 +1,8 @@
 # TanStack Start アプリを cf でビルドし、Worker "wiki-frontend" として deploy する。
 #
-# PR と main への push で build + dry-run を行い、main への push のときだけ本番 deploy する。
+# PR・main への push・手動実行で build + dry-run を行い、main への push と main での手動実行のときだけ本番 deploy する。
+# Dependabot の PR を GITHUB_TOKEN でマージしても push のワークフローは起動しないため、
+# dependabot_auto_merge.yml はマージ後にこのワークフローを main で workflow_dispatch する。
 # PR では本番に deploy しない Worker Version を preview alias (pr-<番号>) 付きで upload し、
 # その URL を PR にコメントする。
 # 必要な secret:
@@ -15,9 +17,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # 本番 deploy (main への push) は固定のグループで直列化する。
-  # PR / 手動実行は dry-run までなので ref ごとに分け、本番の待ち行列を押し出さない。
-  group: ${{ github.event_name == 'push' && 'deploy-production' || format('deploy-{0}', github.ref) }}
+  # 本番 deploy (main への push と main での手動実行) は固定のグループで直列化する。
+  # PR / main 以外での手動実行は dry-run までなので ref ごとに分け、本番の待ち行列を押し出さない。
+  group: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'deploy-production' || format('deploy-{0}', github.ref) }}
   cancel-in-progress: false
 
 permissions:
@@ -118,8 +120,8 @@ jobs:
           PR_URL: ${{ steps.preview.outputs.pr_url }}
           VERSION_URL: ${{ steps.preview.outputs.version_url }}
 
-      # 本番 deploy は main への push のときだけ (push は branches: [main] に絞ってある)
-      - if: github.event_name == 'push'
+      # 本番 deploy は main への push と main での手動実行のときだけ
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         name: Deploy to Cloudflare
         run: |
           # 空の secret で上書きしないよう、揃っていなければ止める

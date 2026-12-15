@@ -95,7 +95,7 @@ Cloudflare Vite plugin が Worker secret を `.env` から読みます。生成�
 
 ## デプロイ
 
-main に push すると `.github/workflows/deploy.yml` が
+main に push するか、main で手動実行すると `.github/workflows/deploy.yml` が
 `pnpm run generate` → `vp build` → `cf deploy --prebuilt --mode production` を実行します。
 pull request では dry-run まで行います。Worker secret は GitHub secrets から
 ファイルを作り、`cf deploy --secrets-file` で渡します。
@@ -112,8 +112,12 @@ preview の URL を PR にコメントします (push のたびに同じコメ�
 - MineAuth のコールバックは origin ごとに登録が要ります。preview の origin を登録していなければ、preview ではログインできません。
 - fork と Dependabot の PR には repository secrets が渡らないので、preview を作りません。
 
-検索 index は配信中の wiki-content から作ります。取得に失敗したとき、push (本番 deploy)
+検索 index は配信中の wiki-content から作ります。取得に失敗したとき、本番 deploy (main への push と main での手動実行)
 では build を止め、PR やローカルでは空の index で続けます。
+
+Dependabot の PR は、`.github/workflows/dependabot_auto_merge.yml` が Deploy の成功後に squash マージします。
+対象は patch / minor の更新だけで、major の更新は手でマージします。
+GITHUB_TOKEN によるマージでは push のワークフローが起動しないため、マージ後に `deploy.yml` を main で手動実行の扱いで起動して本番 deploy します。
 
 手元から deploy するときは `.env` の `CLOUDFLARE_*` が使われます。
 
