@@ -117,7 +117,7 @@ preview の URL を PR にコメントします (push のたびに同じコメ�
 
 Dependabot の PR は、`.github/workflows/dependabot_auto_merge.yml` が Deploy の成功後に squash マージします。
 対象は patch / minor の更新だけで、major の更新は手でマージします。
-GITHUB_TOKEN によるマージでは push のワークフローが起動しないため、マージ後に `deploy.yml` を main で手動実行の扱いで起動して本番 deploy します。
+GITHUB_TOKEN によるマージでは push のワークフローが起動しないため、マージ後に `deploy.yml` を main で手動実行の扱いで起動して本番 deploy します。`.github/workflows` を変える PR (GitHub Actions の更新など) は GITHUB_TOKEN ではマージできないため、手でマージします。
 
 手元から deploy するときは `.env` の `CLOUDFLARE_*` が使われます。
 
