@@ -81,7 +81,8 @@ export const generateSearchIndex = async () => {
  * 検索 index は配信中の wiki-content から作るので、wiki-content がまだ
  * deploy されていない・落ちているときは取得に失敗する。
  *
- * - 本番 deploy (GitHub Actions の push) では失敗をそのまま build の失敗にする。
+ * - 本番 deploy (GitHub Actions の main への push と main での手動実行) では
+ *   失敗をそのまま build の失敗にする。
  *   検索が黙って空になった版を出さないため
  * - それ以外 (PR の dry-run、ローカル) では空の index を書いて警告だけ出し、
  *   build は続ける
@@ -90,8 +91,11 @@ async function main() {
   try {
     await generateSearchIndex();
   } catch (error) {
+    // deploy.yml が本番 deploy する条件 (pull_request 以外で main) と合わせる
     const isProductionDeploy =
-      process.env.CI === "true" && process.env.GITHUB_EVENT_NAME === "push";
+      process.env.CI === "true" &&
+      process.env.GITHUB_EVENT_NAME !== "pull_request" &&
+      process.env.GITHUB_REF === "refs/heads/main";
     if (isProductionDeploy) {
       console.error("::error::検索インデックスを生成できませんでした", error);
       process.exit(1);
