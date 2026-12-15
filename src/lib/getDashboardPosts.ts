@@ -12,7 +12,11 @@ import {
   toPostActor,
   type PostActor,
 } from "@/server/services/permission-service";
-import type { WikiPost, WikiPostDetail } from "@/types/wiki";
+import {
+  toWikiPostDetail,
+  type WikiPost,
+  type WikiPostDetail,
+} from "@/types/wiki";
 
 /**
  * ダッシュボード一覧の 1 行。CDN の manifest に無い記事
@@ -100,7 +104,9 @@ export async function getRepoOnlyPosts(
     missing.map(async (uuid) => {
       const cached = options.useCache ? repoOnlyCache.get(uuid) : undefined;
       if (cached) return cached;
-      const post: WikiPostDetail | null = await client.posts.getFromRepo(uuid);
+      const post: WikiPostDetail | null = toWikiPostDetail(
+        await client.posts.getFromRepo(uuid)
+      );
       if (!post) return null;
       const extra = toRepoOnlyPost(post);
       repoOnlyCache.set(uuid, extra);

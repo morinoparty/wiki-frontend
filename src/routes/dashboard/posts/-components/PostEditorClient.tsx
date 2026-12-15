@@ -218,9 +218,9 @@ export function PostEditorClient({ post }: PostEditorClientProps) {
       <PostHeaderEdit
         articleId={post.uuid}
         thumbnail={form.thumbnail}
-        category={form.category}
+        category={form.category ?? ""}
         title={form.title}
-        description={form.description}
+        description={form.description ?? ""}
         draft={isDraft}
         editor={form.editor}
         onChange={handleHeaderChange}
