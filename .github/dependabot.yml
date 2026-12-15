@@ -1,0 +1,33 @@
+# Dependabot の設定
+# npm (pnpm) と GitHub Actions を週次で更新する。
+# npm は minor / patch を 1 つの PR にまとめ、major は依存ごとに個別の PR にする。
+# GitHub Actions の更新は 1 つの PR にまとめる (同じワークフローを触る PR 同士が競合しないように)。
+# PR のタイトル (コミットメッセージ) は gitmoji の ⬆️ から始める。
+# See: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "⬆️"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "⬆️"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
