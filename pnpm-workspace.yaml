@@ -14,6 +14,20 @@ catalog:
 overrides:
   # 依存が参照する vite も Vite+ のコアに揃え、vite が二重に入らないようにする
   vite@*: "catalog:"
+  # license-checker-rseidelsohn (開発時にライセンス一覧を作るツール) は最新の 5.0.1 でも
+  # @npmcli/arborist 9.6.0 を固定していて、その依存が脆弱性のある tar 7 / glob 13 / minimatch 10 を要求する。
+  # 一覧の生成は Arborist の loadActual (node_modules の読み取り) だけを使うので問題ないが、
+  # tar 8 では pacote の展開処理 (tar.x) が動かないため、このツールからパッケージの取得や展開はしないこと。
+  # 上流の更新で tar >=8.0.2、glob >=14.0.6、minimatch >=11.0.8 が入るようになったら削除する
+  "pacote>tar": ^8.0.2
+  "node-gyp>tar": ^8.0.2
+  "cacache>glob": ^14.0.6
+  "@npmcli/map-workspaces>glob": ^14.0.6
+  "@npmcli/package-json>glob": ^14.0.6
+  "@npmcli/arborist>minimatch": ^11.0.8
+  "@npmcli/map-workspaces>minimatch": ^11.0.8
+  "ignore-walk>minimatch": ^11.0.8
+  "@tufjs/models>minimatch": ^11.0.8
 
 minimumReleaseAgeExclude:
   - '@morinoparty/chlorophyll-react@0.5.0'
