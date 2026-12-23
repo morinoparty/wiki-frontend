@@ -8,8 +8,8 @@ allowBuilds:
 
 # Vite+ のバージョンはここで一元管理する (vp のバージョンも vite-plus から決まる)
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.4000
-  vite-plus: 1.11.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.11.1
 
 overrides:
   # 依存が参照する vite も Vite+ のコアに揃え、vite が二重に入らないようにする
