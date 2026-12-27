@@ -54,36 +54,26 @@ server function のハンドラ本体はクライアントのバンドルから�
 
 判定は `services/permission-service.ts` の純粋関数 `canEditPost` で行う。
 ユーザーはセッションの Minecraft UUID と MineAuth の roles (`toPostActor`)、
-記事は frontmatter の `editor` と `draft`、下書きならその作成者を見る。
+記事は frontmatter の `draft`、下書きならその作成者を見る。
 
 | 記事 | 編集 (表示・保存) できる人 |
 |---|---|
-| 公開記事・`editor` なし | ログイン済みの全員 |
-| 公開記事・`editor` あり | `editor` のプレイヤー |
-| 下書き | 作成者 + `editor` のプレイヤー |
+| 公開記事 | ログイン済みの全員 |
+| 下書き | 作成者 |
 
 - roles に `staff` (完全一致) を持つプレイヤーは、上の制限をすべて無視できる。
   roles はログイン時点のスナップショットなので、グループを変えたら再ログインが要る
 - 作成者は記事本体 (`index.mdx`) の最古のコミットのユーザー (hagaki の `posts.firstCommit`。
   履歴の長さによらず API 2 回まで)。`createPost` でコミットした人がそのまま作成者になる。
-  次の場合は作成者を特定できないものとして扱い、その下書きには `editor` のユーザーとスタッフだけが触れる。
+  次の場合は作成者を特定できないものとして扱い、その下書きにはスタッフだけが触れる。
   - コミッター名からユーザーを特定できない (古い移行データなど)
   - コミットが 1 件も取れない (作成直後に GitHub の commits API が追いついていないときなど)
 - wiki-content は公開リポジトリで、下書きの uuid も誰でも見られる。そのため、作成者が分からない
   下書きは通さない (fail closed)。作成直後に本人が締め出されないよう、`createPost` が作成者を
   isolate 内のキャッシュに入れておく。別の isolate では履歴が出るまで数秒かかることがある
-- `editor` はユーザー ID (better-auth の `user.id`。このデプロイでは Minecraft UUID) の YAML 配列 (`editor: [uuid, uuid]`)。配列以外 (カンマ区切りの文字列など) は無視する。
-  前後の空白と空要素を落とし、小文字にそろえて重複を除く (`normalizeEditorList`)。
-  空なら frontmatter に書かない (draft と同じく、無いことが既定値)。
-  エディタのヘッダーでは、入力欄にカンマか改行区切りで書く (`parseEditorInput` で配列にする)。入力欄の検証はサーバーと同じ
-  `EditorIdSchema` (`z.uuid()`) で行う
-- `updatePost` は保存前の状態で権限を確かめたうえで、保存後の状態 (`draft` と `editor` を
-  差し替えたもの) でも本人が触れるかを確かめ、触れなくなる保存は断る (スタッフを除く)。
-  自分を締め出すと、スタッフに頼む以外に戻せなくなるため。具体的には次の保存が断られる。
-  - 保存後の `editor` が空でなく、本人を含まない (公開記事の場合)
-  - 作成者でも `editor` のプレイヤーでもない人が、公開記事を下書きにする
-  下書きの作成者は `editor` に入っていなくても触れるので、`editor` を変えずに保存できる。
-  `createPost` は作成者 = 本人なので、`editor` に本人を含まないリストだけを断る
+- `updatePost` は保存前の状態で権限を確かめたうえで、保存後の状態 (`draft` を差し替えたもの) でも
+  本人が触れるかを確かめる。作成者でない人が公開記事を下書きにする保存は、本人が開けなくなり
+  スタッフに頼む以外に戻せなくなるため断る (スタッフを除く)
 - `updatePost` と `getPostForEdit` が判定する。権限が無いとき、`getPostForEdit` は記事の中身を
   返さずに `code: "forbidden"` を返し、編集ページはエディタの代わりに案内を出す
 - ダッシュボードの一覧 (`getDashboardPosts` / `getDashboardPostsEditedBy`) は、触れない下書きを出さない

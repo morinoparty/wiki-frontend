@@ -3,7 +3,7 @@ import { getRequest } from "@tanstack/react-start/server";
 /**
  * 現在のリクエストの origin (`https://<host>`) を返す。
  *
- * 独自ドメインを持たず production / preview / ローカル開発で origin が変わるので、
+ * production / preview / ローカル開発で origin が変わるので、
  * 固定の URL ではなくリクエストのヘッダーから組み立てる。
  * リクエストコンテキスト内 (server function / server route / SSR の loader) からのみ
  * 呼び出せる。
