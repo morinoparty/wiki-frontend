@@ -1,35 +1,13 @@
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
 import { getHagakiClient } from "./lib/hagaki";
+import { articleImageUrl } from "./lib/content";
+import { getAllCategories } from "./lib/getAllCategories";
 import { getPostBySlug } from "./lib/getPostBySlug";
+import { toSearchText, type PostDocument } from "./lib/searchDocument";
 import { postDate } from "./types/wiki";
 
-export type PostDocument = {
-  slug: string;
-  title: string;
-  date: string;
-  tags: string;
-  content: string;
-};
-
 const baseDir = path.join(process.cwd(), "public");
-
-// 日本語文字列の分かち書き（簡易版）
-// TODO: kuromoji.js や TinySegmenter などのライブラリを用いて精度改善
-export const tokenizeJapanese = (text: string): string => {
-  // この簡易実装では、以下を行います：
-  // 1. 英数字と日本語の間に空白を挿入
-  // 2. 句読点の後に空白を挿入
-
-  // 英数字と日本語の境界に空白を追加
-  let tokenized = text.replace(/([a-zA-Z0-9]+)([ぁ-んァ-ン一-龥])/g, "$1 $2");
-  tokenized = tokenized.replace(/([ぁ-んァ-ン一-龥])([a-zA-Z0-9]+)/g, "$1 $2");
-
-  // 句読点の後に空白を追加（。、！？）
-  tokenized = tokenized.replace(/([。、！？])/g, "$1 ");
-
-  return tokenized;
-};
 
 export const generateSearchIndex = async () => {
   // getAllPosts はネットワークエラーを空配列に丸めるので使わず、失敗を main() まで上げる
@@ -38,25 +16,28 @@ export const generateSearchIndex = async () => {
     order: "desc",
   });
   const slugs = posts.map((post) => post.slug);
+  const categoryTitles = new Map(
+    (await getAllCategories()).map((category) => [category.slug, category.title])
+  );
   const searchIndex: PostDocument[] = [];
 
   for (const slug of slugs) {
     const fileContent = await getPostBySlug(slug);
     if (!fileContent) continue;
 
-    // Markdownの記法を削除してクリーンなテキストを取得
-    const cleanedContent = fileContent.body;
-
-    // 日本語のトークン化
-    const tokenizedContent = tokenizeJapanese(cleanedContent);
-    const tokenizedTitle = tokenizeJapanese(fileContent.title || "");
-
     searchIndex.push({
       slug,
-      title: tokenizedTitle,
-      tags: fileContent.category || "",
-      content: tokenizedContent,
+      title: fileContent.title,
+      description: fileContent.description ?? "",
+      category:
+        categoryTitles.get(fileContent.category ?? "") ??
+        fileContent.category ??
+        "",
       date: postDate(fileContent),
+      thumbnail: fileContent.thumbnail
+        ? articleImageUrl(fileContent.uuid, fileContent.thumbnail.imageId)
+        : null,
+      content: toSearchText(fileContent.body),
     });
   }
 
