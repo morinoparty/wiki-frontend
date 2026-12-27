@@ -3,8 +3,8 @@ import { Dialog } from "@ark-ui/react/dialog";
 import { Portal } from "@ark-ui/react/portal";
 import { Link } from "@tanstack/react-router";
 import { Document as FlexSearchDocument, Encoder } from "flexsearch";
-import { Search } from "lucide-react";
-import { Badge, Spinner } from "@morinoparty/chlorophyll-react/components";
+import { Search, X } from "lucide-react";
+import { Badge, IconButton, Spinner } from "@morinoparty/chlorophyll-react/components";
 import { sva } from "styled-system/css";
 import { decodeSlug } from "@/lib/decodeSlug";
 import type { PostDocument } from "@/lib/searchDocument";
@@ -27,6 +27,7 @@ const searchBoxStyles = sva({
     "content",
     "inputRow",
     "input",
+    "close",
     "count",
     "list",
     "link",
@@ -100,14 +101,14 @@ const searchBoxStyles = sva({
       alignItems: "flex-start",
       justifyContent: "center",
       px: "16px",
-      pt: "10vh",
+      pt: { base: "10vh", mdDown: "16px" },
     },
     content: {
       display: "flex",
       flexDirection: "column",
       width: "100%",
       maxW: "960px",
-      maxH: "80vh",
+      maxH: "80dvh",
       overflow: "hidden",
       bg: "bg.panel",
       borderRadius: "20px",
@@ -118,11 +119,10 @@ const searchBoxStyles = sva({
       flexShrink: 0,
       display: "flex",
       alignItems: "center",
-      gap: "16px",
-      px: "24px",
-      py: "18px",
+      gap: { base: "16px", mdDown: "12px" },
+      px: { base: "24px", mdDown: "16px" },
+      py: { base: "18px", mdDown: "12px" },
       color: "colorPalette.fg",
-      cursor: "text",
     },
     input: {
       flex: 1,
@@ -137,9 +137,14 @@ const searchBoxStyles = sva({
         opacity: 0.5,
       },
     },
+    // キーボードも余白も使いにくい画面幅でだけ出す
+    close: {
+      display: { base: "none", lgDown: "inline-flex" },
+      flexShrink: 0,
+    },
     count: {
       flexShrink: 0,
-      px: "24px",
+      px: { base: "24px", mdDown: "16px" },
       py: "10px",
       textStyle: "caption",
       color: "colorPalette.fg.subtle",
@@ -148,7 +153,7 @@ const searchBoxStyles = sva({
     },
     list: {
       listStyle: "none",
-      px: "12px",
+      px: { base: "12px", mdDown: "4px" },
       pb: "12px",
       m: 0,
       overflowY: "auto",
@@ -157,7 +162,7 @@ const searchBoxStyles = sva({
     link: {
       display: "grid",
       gridTemplateColumns: { base: "176px 1fr", smDown: "96px 1fr" },
-      gap: "20px",
+      gap: { base: "20px", smDown: "12px" },
       alignItems: "start",
       p: "12px",
       borderRadius: "10px",
@@ -196,9 +201,13 @@ const searchBoxStyles = sva({
     },
     meta: {
       display: "flex",
+      flexWrap: "wrap",
       alignItems: "center",
-      gap: "8px",
+      columnGap: "8px",
+      rowGap: "2px",
       mt: "6px",
+      // 狭い画面では日付を途中で折らず、カテゴリの下へ回す
+      whiteSpace: "nowrap",
       textStyle: "caption",
       color: "colorPalette.fg.subtle",
     },
@@ -286,7 +295,12 @@ function formatDate(date: string): string {
   });
 }
 
-export const SearchBox = () => {
+/**
+ * 記事検索。ボタンを押すと検索ダイアログを開く。
+ *
+ * @param compact サイドバーを畳む画面幅で使う、アイコンだけのボタンにする
+ */
+export const SearchBox = ({ compact = false }: { compact?: boolean }) => {
   const indexRef = useRef<FlexSearchDocument<PostDocument> | null>(null);
   // index には分かち書きした値を入れるので、表示用の元の値は slug で引く
   const postsRef = useRef(new Map<string, PostDocument>());
@@ -299,8 +313,10 @@ export const SearchBox = () => {
   const styles = searchBoxStyles();
   const terms = splitTerms(searchTerm);
 
-  // インデックスの初期化
+  // インデックスの初期化。初めて開いたときに 1 度だけ読み込む
   useEffect(() => {
+    if (!isOpen || indexRef.current) return;
+
     async function initializeSearchIndex() {
       try {
         const index = new FlexSearchDocument<PostDocument>({
@@ -329,7 +345,7 @@ export const SearchBox = () => {
     }
 
     void initializeSearchIndex();
-  }, []);
+  }, [isOpen]);
 
   // 検索処理
   useEffect(() => {
@@ -373,10 +389,18 @@ export const SearchBox = () => {
       lazyMount
       unmountOnExit
     >
-      <Dialog.Trigger className={styles.trigger}>
-        <Search aria-hidden />
-        <span>Search...</span>
-      </Dialog.Trigger>
+      {compact ? (
+        <Dialog.Trigger asChild>
+          <IconButton aria-label="記事を検索">
+            <Search />
+          </IconButton>
+        </Dialog.Trigger>
+      ) : (
+        <Dialog.Trigger className={styles.trigger}>
+          <Search aria-hidden />
+          <span>Search...</span>
+        </Dialog.Trigger>
+      )}
       <Portal>
         <Dialog.Backdrop className={styles.backdrop} />
         <Dialog.Positioner className={styles.positioner}>
@@ -386,7 +410,7 @@ export const SearchBox = () => {
             aria-label="記事を検索"
             onKeyDown={handleKeyDown}
           >
-            <label className={styles.inputRow}>
+            <div className={styles.inputRow}>
               <Search aria-hidden />
               <input
                 ref={inputRef}
@@ -398,7 +422,12 @@ export const SearchBox = () => {
                 className={styles.input}
               />
               {isLoading && <Spinner size="sm" />}
-            </label>
+              <Dialog.CloseTrigger asChild>
+                <IconButton size="sm" aria-label="閉じる" className={styles.close}>
+                  <X size={16} />
+                </IconButton>
+              </Dialog.CloseTrigger>
+            </div>
 
             {terms.length > 0 && !isLoading && (
               <>
