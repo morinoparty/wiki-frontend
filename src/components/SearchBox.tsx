@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Dialog } from "@ark-ui/react/dialog";
+import { Portal } from "@ark-ui/react/portal";
 import { Link } from "@tanstack/react-router";
 import { Document as FlexSearchDocument, Encoder } from "flexsearch";
 import { Search } from "lucide-react";
 import { Badge, Spinner } from "@morinoparty/chlorophyll-react/components";
-import { css, sva } from "styled-system/css";
+import { sva } from "styled-system/css";
 import { decodeSlug } from "@/lib/decodeSlug";
 import type { PostDocument } from "@/lib/searchDocument";
 
@@ -17,16 +19,15 @@ const RESULTS_PER_FIELD = 20;
 const EXCERPT_LEAD = 24;
 const EXCERPT_LENGTH = 120;
 
-// 読み込み中スピナーの左余白（見た目そのものは chlorophyll の Spinner が持つ）
-const spinnerLayout = css({ ml: "8px" });
-
 const searchBoxStyles = sva({
   slots: [
-    "container",
-    "searchLabel",
-    "searchInput",
-    "popover",
-    "header",
+    "trigger",
+    "backdrop",
+    "positioner",
+    "content",
+    "inputRow",
+    "input",
+    "count",
     "list",
     "link",
     "thumbnail",
@@ -38,10 +39,8 @@ const searchBoxStyles = sva({
     "empty",
   ],
   base: {
-    container: {
-      position: "relative",
-    },
-    searchLabel: {
+    // サイドバーに置く検索ボタン。押すと画面中央の上寄りに検索ダイアログを開く
+    trigger: {
       display: "flex",
       alignItems: "center",
       gap: "16px",
@@ -68,55 +67,97 @@ const searchBoxStyles = sva({
       color: "colorPalette.fg",
       borderBottom: "1px solid",
       borderColor: "border.subtle",
+      textStyle: "body",
+      textAlign: "left",
+      cursor: "pointer",
+      "& > span": {
+        opacity: 0.5,
+      },
+      _hover: {
+        "& > span": {
+          opacity: 0.8,
+        },
+      },
+      _focusVisible: {
+        outline: "2px solid",
+        outlineColor: "border.interactive",
+        outlineOffset: "-2px",
+      },
+    },
+    // サイドバー (z-index: 100) より手前に出す
+    backdrop: {
+      position: "fixed",
+      inset: "0",
+      zIndex: 1000,
+      bg: "black/40",
+      backdropFilter: "blur(4px)",
+    },
+    positioner: {
+      position: "fixed",
+      inset: "0",
+      zIndex: 1001,
+      display: "flex",
+      alignItems: "flex-start",
+      justifyContent: "center",
+      px: "16px",
+      pt: "10vh",
+    },
+    content: {
+      display: "flex",
+      flexDirection: "column",
+      width: "100%",
+      maxW: "960px",
+      maxH: "80vh",
+      overflow: "hidden",
+      bg: "bg.panel",
+      borderRadius: "20px",
+      boxShadow: "2xl",
+      outline: "none",
+    },
+    inputRow: {
+      flexShrink: 0,
+      display: "flex",
+      alignItems: "center",
+      gap: "16px",
+      px: "24px",
+      py: "18px",
+      color: "colorPalette.fg",
       cursor: "text",
     },
-    searchInput: {
-      width: "100%",
+    input: {
+      flex: 1,
+      minWidth: 0,
       textStyle: "body",
+      fontSize: "18px",
       outline: "none",
+      bg: "transparent",
       color: "colorPalette.fg",
       _placeholder: {
         color: "colorPalette.fg",
         opacity: 0.5,
       },
     },
-    popover: {
-      position: "absolute",
-      top: "100%",
-      left: 0,
-      mt: "8px",
-      zIndex: 40,
-      display: "flex",
-      flexDirection: "column",
-      width: "min(600px, calc(100vw - 84px))",
-      maxH: "70vh",
-      overflow: "hidden",
-      bg: "bg.panel",
-      border: "1px solid",
-      borderColor: "border.subtle",
-      borderRadius: "16px",
-      boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
-    },
-    header: {
+    count: {
       flexShrink: 0,
-      px: "20px",
-      py: "12px",
+      px: "24px",
+      py: "10px",
       textStyle: "caption",
       color: "colorPalette.fg.subtle",
-      borderBottom: "1px solid",
-      borderColor: "border.subtle",
+      borderTopWidth: "1px",
+      borderTopColor: "border.subtle",
     },
     list: {
       listStyle: "none",
-      p: "8px",
+      px: "12px",
+      pb: "12px",
       m: 0,
       overflowY: "auto",
       overscrollBehavior: "contain",
     },
     link: {
       display: "grid",
-      gridTemplateColumns: "112px 1fr",
-      gap: "16px",
+      gridTemplateColumns: { base: "176px 1fr", smDown: "96px 1fr" },
+      gap: "20px",
       alignItems: "start",
       p: "12px",
       borderRadius: "10px",
@@ -132,7 +173,7 @@ const searchBoxStyles = sva({
     thumbnail: {
       width: "100%",
       aspectRatio: "16/9",
-      borderRadius: "6px",
+      borderRadius: "8px",
       objectFit: "cover",
       bg: "colorPalette.surface.hover",
     },
@@ -141,7 +182,7 @@ const searchBoxStyles = sva({
     },
     title: {
       textStyle: "button",
-      fontSize: "15px",
+      fontSize: "16px",
       lineHeight: "1.5",
       color: "colorPalette.fg",
     },
@@ -170,8 +211,9 @@ const searchBoxStyles = sva({
       textUnderlineOffset: "3px",
     },
     empty: {
-      px: "20px",
-      py: "32px",
+      px: "24px",
+      pt: "24px",
+      pb: "40px",
       textAlign: "center",
       fontSize: "14px",
       color: "colorPalette.fg.subtle",
@@ -248,7 +290,8 @@ export const SearchBox = () => {
   const indexRef = useRef<FlexSearchDocument<PostDocument> | null>(null);
   // index には分かち書きした値を入れるので、表示用の元の値は slug で引く
   const postsRef = useRef(new Map<string, PostDocument>());
-  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [results, setResults] = useState<PostDocument[]>([]);
@@ -308,21 +351,12 @@ export const SearchBox = () => {
     );
   }, [searchTerm, isLoading]);
 
-  // 検索ボックスの外へフォーカスが移ったら閉じる
-  const handleBlur = (event: FocusEvent) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
-  };
-
-  // Esc で閉じ、上下キーで入力欄と結果のあいだを移動する
+  // 上下キーで入力欄と結果のあいだを移動する
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") {
-      setIsOpen(false);
-      return;
-    }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const items = [
-      ...(containerRef.current?.querySelectorAll<HTMLElement>("input, a") ?? []),
+      ...(contentRef.current?.querySelectorAll<HTMLElement>("input, a") ?? []),
     ];
     const step = event.key === "ArrowDown" ? 1 : -1;
     const next = items[items.indexOf(document.activeElement as HTMLElement) + step];
@@ -332,86 +366,99 @@ export const SearchBox = () => {
   };
 
   return (
-    <div
-      ref={containerRef}
-      className={styles.container}
-      onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
+    <Dialog.Root
+      open={isOpen}
+      onOpenChange={(details) => setIsOpen(details.open)}
+      initialFocusEl={() => inputRef.current}
+      lazyMount
+      unmountOnExit
     >
-      <label className={styles.searchLabel}>
-        <Search />
-        <input
-          type="search"
-          placeholder="Search..."
-          value={searchTerm}
-          onChange={(e) => {
-            setSearchTerm(e.target.value);
-            setIsOpen(true);
-          }}
-          onFocus={() => setIsOpen(true)}
-          aria-label="記事を検索"
-          className={styles.searchInput}
-        />
-        {isLoading && <Spinner size="sm" className={spinnerLayout} />}
-      </label>
+      <Dialog.Trigger className={styles.trigger}>
+        <Search aria-hidden />
+        <span>Search...</span>
+      </Dialog.Trigger>
+      <Portal>
+        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Positioner className={styles.positioner}>
+          <Dialog.Content
+            ref={contentRef}
+            className={styles.content}
+            aria-label="記事を検索"
+            onKeyDown={handleKeyDown}
+          >
+            <label className={styles.inputRow}>
+              <Search aria-hidden />
+              <input
+                ref={inputRef}
+                type="search"
+                placeholder="記事を検索"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                aria-label="記事を検索"
+                className={styles.input}
+              />
+              {isLoading && <Spinner size="sm" />}
+            </label>
 
-      {isOpen && terms.length > 0 && !isLoading && (
-        // tabIndex: 余白やスクロールバーを押しても、フォーカスが外へ出て閉じないようにする
-        <div className={styles.popover} tabIndex={-1}>
-          <p className={styles.header} role="status">
-            {results.length} 件の記事
-          </p>
-          {results.length === 0 ? (
-            <p className={styles.empty}>
-              「{searchTerm.trim()}」に一致する記事はありません
-            </p>
-          ) : (
-            <ul className={styles.list}>
-              {results.map((post) => (
-                <li key={post.slug}>
-                  <Link
-                    to="/$postId"
-                    params={{ postId: decodeSlug(post.slug) }}
-                    className={styles.link}
-                    onClick={() => setIsOpen(false)}
-                  >
-                    <img
-                      className={styles.thumbnail}
-                      src={post.thumbnail ?? "/assets/placeholder.svg"}
-                      alt=""
-                      loading="lazy"
-                    />
-                    <div className={styles.text}>
-                      <h3 className={styles.title}>
-                        <Highlight
-                          text={post.title}
-                          terms={terms}
-                          className={styles.highlight}
-                        />
-                      </h3>
-                      <p className={styles.excerpt}>
-                        <Highlight
-                          text={excerptOf(post, terms)}
-                          terms={terms}
-                          className={styles.highlight}
-                        />
-                      </p>
-                      <div className={styles.meta}>
-                        {post.category && (
-                          <Badge variant="outline" size="sm">
-                            {post.category}
-                          </Badge>
-                        )}
-                        {post.date && <time dateTime={post.date}>{formatDate(post.date)}</time>}
-                      </div>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
+            {terms.length > 0 && !isLoading && (
+              <>
+                <p className={styles.count} role="status">
+                  {results.length} 件の記事
+                </p>
+                  {results.length === 0 ? (
+                    <p className={styles.empty}>
+                      「{searchTerm.trim()}」に一致する記事はありません
+                    </p>
+                  ) : (
+                    <ul className={styles.list}>
+                      {results.map((post) => (
+                        <li key={post.slug}>
+                          <Link
+                            to="/$postId"
+                            params={{ postId: decodeSlug(post.slug) }}
+                            className={styles.link}
+                            onClick={() => setIsOpen(false)}
+                          >
+                            <img
+                              className={styles.thumbnail}
+                              src={post.thumbnail ?? "/assets/placeholder.svg"}
+                              alt=""
+                              loading="lazy"
+                            />
+                            <div className={styles.text}>
+                              <h3 className={styles.title}>
+                                <Highlight
+                                  text={post.title}
+                                  terms={terms}
+                                  className={styles.highlight}
+                                />
+                              </h3>
+                              <p className={styles.excerpt}>
+                                <Highlight
+                                  text={excerptOf(post, terms)}
+                                  terms={terms}
+                                  className={styles.highlight}
+                                />
+                              </p>
+                              <div className={styles.meta}>
+                                {post.category && (
+                                  <Badge variant="outline" size="sm">
+                                    {post.category}
+                                  </Badge>
+                                )}
+                                {post.date && <time dateTime={post.date}>{formatDate(post.date)}</time>}
+                              </div>
+                            </div>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+              </>
+            )}
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
   );
 };
