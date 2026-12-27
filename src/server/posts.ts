@@ -1,20 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
-import {
-  normalizeEditorList,
-  type ApiResult,
-  type CreatePostInput,
-  type OperationContext,
-  type UpdatePostInput,
+import type {
+  ApiResult,
+  CreatePostInput,
+  OperationContext,
+  UpdatePostInput,
 } from "./types";
 import type { WikiPostDetail } from "@/types/wiki";
 import { GitHubService } from "./services/github-service";
 import { ValidationService } from "./services/validation-service";
 import { AuthService } from "./services/auth-service";
-import {
-  locksOutSelf,
-  PermissionService,
-  toPostActor,
-} from "./services/permission-service";
+import { PermissionService, toPostActor } from "./services/permission-service";
 import {
   PostImageError,
   exceedsSaveLimit,
@@ -48,13 +43,9 @@ type UpdatePostPayload = {
 /** 権限が無いときに返すメッセージ。 */
 const FORBIDDEN_MESSAGE = "この記事を編集する権限がありません";
 
-/** 編集者リストから自分を外す保存を断るときのメッセージ。 */
-const SELF_LOCKOUT_MESSAGE =
-  "編集者リストに自分が含まれていません。自分を含めるか、リストを空にしてください";
-
 /** 下書きにすると保存したユーザー自身が触れなくなるときのメッセージ。 */
 const DRAFT_LOCKOUT_MESSAGE =
-  "下書きにすると、この記事を編集できなくなります。下書きは作成者・編集者リストのプレイヤー・スタッフだけが編集できます";
+  "下書きにすると、この記事を編集できなくなります。下書きは作成者とスタッフだけが編集できます";
 
 /** slug が他の記事 (下書きを含む) と被っているときのメッセージ。 */
 const SLUG_TAKEN_MESSAGE =
@@ -95,13 +86,7 @@ export const createPost = createServerFn({ method: "POST" })
           return { success: false, error: "記事作成の権限がありません" };
         }
 
-        // 4. 編集者リスト。自分を締め出すリストでは作らせない
-        const editor = normalizeEditorList(input.editor);
-        if (locksOutSelf(actor, editor)) {
-          return { success: false, error: SELF_LOCKOUT_MESSAGE };
-        }
-
-        // 5. uuid。指定された場合は既存の記事を上書きしないよう確認する
+        // 4. uuid。指定された場合は既存の記事を上書きしないよう確認する
         // (createPost は権限チェックを経ずに posts.save するため、既存 uuid を
         // 許すと他人の下書きを作成扱いで書き換えられてしまう)
         const uuid = input.uuid ?? crypto.randomUUID();
@@ -109,14 +94,14 @@ export const createPost = createServerFn({ method: "POST" })
           return { success: false, error: "この記事 ID は既に使用されています" };
         }
 
-        // 6. スラッグの重複チェック。公開記事と、リポジトリにしか無い記事
+        // 5. スラッグの重複チェック。公開記事と、リポジトリにしか無い記事
         // (他人の下書きやデプロイ待ちを含む) の両方と突き合わせる
         const takenSlugs = await getTakenSlugs();
         if (findSlugOwner(takenSlugs, input.slug)) {
           return { success: false, error: SLUG_TAKEN_MESSAGE };
         }
 
-        // 7. カテゴリが option で宣言したフィールドの検証
+        // 6. カテゴリが option で宣言したフィールドの検証
         const categories = await getAllCategories();
         const category = categories.find((cat) => cat.slug === input.category);
         if (!category) {
@@ -129,7 +114,7 @@ export const createPost = createServerFn({ method: "POST" })
           return { success: false, error: optionError };
         }
 
-        // 8. 記事データの準備。保存するフィールドを明示的に並べる
+        // 7. 記事データの準備。保存するフィールドを明示的に並べる
         const postData: WikiPostDetail = {
           uuid,
           title: input.title,
@@ -141,14 +126,12 @@ export const createPost = createServerFn({ method: "POST" })
           created: null,
           updated: null,
           ...(input.option ? { option: input.option } : {}),
-          // 空のリストは書かない (draft と同じく、無いことが既定値)
-          ...(editor.length > 0 ? { editor } : {}),
           // 新規作成は下書きから始める。配信されるのはエディタで下書きを
           // 外して保存したあと (draft は frontmatter に永続化される)。
           draft: input.draft ?? true,
         };
 
-        // 9. GitHubに保存
+        // 8. GitHubに保存
         const commitResult = await GitHubService.createPost(
           postData,
           context.commitMessage || `Create post: ${input.title}`,
@@ -237,8 +220,8 @@ export const updatePost = createServerFn({ method: "POST" })
           return { success: false, error: "記事が見つかりません", code: "not_found" };
         }
 
-        // 4. 権限チェック (保存前の状態で判定する)。下書きは作成者・編集者リスト・
-        // スタッフだけ、公開記事は編集者リストがあればそのプレイヤーとスタッフだけ
+        // 4. 権限チェック (保存前の状態で判定する)。下書きは作成者と
+        // スタッフだけ、公開記事はログイン済みの全員
         const hasPermission = await PermissionService.checkPostPermission(
           actor,
           existingPost,
@@ -248,29 +231,20 @@ export const updatePost = createServerFn({ method: "POST" })
           return { success: false, error: FORBIDDEN_MESSAGE, code: "forbidden" };
         }
 
-        // 5. 保存後の編集者リストと公開状態。送られなければ既存の値を保つ。
+        // 5. 保存後の公開状態。送られなければ既存の値を保つ。
         // draft は「送られなかった」(undefined) と「下書きを外した」(false) を区別する
-        const editor = normalizeEditorList(
-          input.editor !== undefined ? input.editor : existingPost.editor
-        );
         const draft =
           typeof input.draft === "boolean" ? input.draft : existingPost.draft;
 
-        // 保存後の状態でも本人が触れるかを確かめる (スタッフは常に可)。
-        // 編集者リストから自分を外す保存や、作成者でない人が公開記事を下書きに
-        // する保存は、本人が二度と開けなくなり元に戻せないので断る。
-        // 下書きの作成者は編集者リストに入っていなくても触れるので、通る
+        // 作成者でない人が公開記事を下書きにすると、本人が二度と開けなくなり
+        // 元に戻せないので断る (スタッフは常に可)
         const canEditAfterSave = await PermissionService.checkPostPermission(
           actor,
-          { uuid: input.uuid, draft, editor },
+          { uuid: input.uuid, draft },
           "write"
         );
         if (!canEditAfterSave) {
-          const becomesDraft = draft === true && existingPost.draft !== true;
-          return {
-            success: false,
-            error: becomesDraft ? DRAFT_LOCKOUT_MESSAGE : SELF_LOCKOUT_MESSAGE,
-          };
+          return { success: false, error: DRAFT_LOCKOUT_MESSAGE };
         }
 
         // 6. slug の重複チェック。下書きか公開かに関係なく毎回行う。
@@ -308,10 +282,8 @@ export const updatePost = createServerFn({ method: "POST" })
 
         // 8. 更新データの準備。既存記事に、parse 済みの入力のうち送られてきた
         // フィールドだけを重ねる (生の入力は展開しない)。
-        const { editor: _previousEditor, ...existingFields } = existingPost;
-        void _previousEditor;
         const updatedPost: WikiPostDetail = {
-          ...existingFields,
+          ...existingPost,
           slug: input.slug,
           ...definedFields({
             title: input.title,
@@ -329,8 +301,6 @@ export const updatePost = createServerFn({ method: "POST" })
           ...(input.option
             ? { option: { ...existingPost.option, ...input.option } }
             : {}),
-          // 空のリストは書かない (無いことが「全員編集可」)
-          ...(editor.length > 0 ? { editor } : {}),
         };
 
         // 9. 画像の検証 (形式・サイズ・id)。パスはサーバー側で組み立てる
@@ -413,7 +383,7 @@ export function savePost(
  * 公開ページの読み取りは `@/lib/getAllPosts` / `@/lib/getPostBySlug`
  * (CDN 経由、draft は配信されないので自動的に除外) を使うこと。
  *
- * 編集できない記事 (他人の下書き、編集者リストに入っていない記事) は
+ * 編集できない記事 (他人の下書き) は
  * `code: "forbidden"` で失敗を返し、記事の中身 (タイトルなど) は返さない。
  */
 export const getPostForEdit = createServerFn({ method: "GET" })

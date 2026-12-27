@@ -54,8 +54,7 @@ export function PostForbidden() {
         <div className={classes.content}>
           <h1 className={classes.title}>この記事を編集する権限がありません</h1>
           <p className={classes.description}>
-            下書きは作成者と編集者に指定されたプレイヤーだけが、
-            編集者が指定された記事はそのプレイヤーだけが編集できます。
+            下書きは作成者とスタッフだけが編集できます。
             <br />
             作成したばかりの下書きは、少し待ってから再読み込みしてください。
             スタッフ権限を付与されたばかりの場合は、ログインし直してください。

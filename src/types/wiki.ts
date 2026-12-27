@@ -47,8 +47,7 @@ export type FrontmatterValue =
   | FrontmatterValue[]
   | { [key: string]: FrontmatterValue };
 
-// 詳細取得時（bodyあり）。`editor` は frontmatter の編集者リスト
-// (better-auth の user.id の配列)。空・未設定ならログイン済みの全員が編集できる。
+// 詳細取得時（bodyあり）。
 // `extra` は hagaki が知らない frontmatter のキー (保存時にそのまま書き戻される)
 export type WikiPostDetail = Omit<HagakiPostDetail, "extra"> & {
   extra?: Record<string, FrontmatterValue>;

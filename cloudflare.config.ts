@@ -13,7 +13,9 @@ export default defineConfig({
 		],
 		// TanStack Start の Worker エントリ (SSR / server functions / server routes)
 		entrypoint: "@tanstack/react-start/server-entry",
-		// 独自ドメインは持たず、https://wiki-frontend.<subdomain>.workers.dev で配信する
+		// 本番の独自ドメイン。DNS レコードと証明書は deploy 時に Cloudflare が作る
+		domains: ["wiki.morino.party"],
+		// https://wiki-frontend.<subdomain>.workers.dev でも開けるようにしておく
 		workersDev: true,
 		// PR ごとの preview (`cf workers versions create --preview-alias pr-<番号>`) を
 		// https://pr-<番号>-wiki-frontend.<subdomain>.workers.dev で開けるようにする

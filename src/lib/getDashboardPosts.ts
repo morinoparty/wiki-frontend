@@ -7,7 +7,6 @@ import {
   canEditPost,
   creatorFromHistory,
   HISTORY_PER_PAGE,
-  isStaff,
   PermissionService,
   toPostActor,
   type PostActor,
@@ -34,12 +33,6 @@ export type DashboardEditedPost = Omit<EditedPost, "post"> & {
   post: DashboardPost;
 };
 
-/** リポジトリにしか無い記事 1 件。権限判定のために編集者リストも持つ。 */
-export type RepoOnlyPost = DashboardPost & {
-  /** frontmatter の編集者リスト (hagaki が対応するまでは常に未設定) */
-  editor?: string[];
-};
-
 /**
  * リポジトリにしか無い記事のメタデータを uuid ごとに置く isolate 内キャッシュ
  * (slug の重複チェック用)。保存のたびに下書きの数だけ GitHub API を叩かないためのもの。
@@ -49,7 +42,7 @@ export type RepoOnlyPost = DashboardPost & {
  * 同じ isolate での保存は `rememberRepoOnlyPost` ですぐ反映する。
  */
 const REPO_ONLY_CACHE_TTL_MS = 60 * 1000;
-const repoOnlyCache = createTtlCache<RepoOnlyPost>(REPO_ONLY_CACHE_TTL_MS);
+const repoOnlyCache = createTtlCache<DashboardPost>(REPO_ONLY_CACHE_TTL_MS);
 
 /** `getRepoOnlyPosts` のオプション。 */
 export type GetRepoOnlyPostsOptions = {
@@ -64,7 +57,7 @@ export type GetRepoOnlyPostsOptions = {
 };
 
 /** リポジトリから読んだ記事を一覧の行 (本文なし) にする。 */
-function toRepoOnlyPost(post: WikiPostDetail): RepoOnlyPost {
+function toRepoOnlyPost(post: WikiPostDetail): DashboardPost {
   // 一覧に本文は不要。body を落として WikiPost 相当にする。
   const { body, ...meta } = post;
   void body;
@@ -93,14 +86,14 @@ export function rememberRepoOnlyPost(post: WikiPostDetail): void {
 export async function getRepoOnlyPosts(
   published: WikiPost[],
   options: GetRepoOnlyPostsOptions = {}
-): Promise<RepoOnlyPost[]> {
+): Promise<DashboardPost[]> {
   const client = getHagakiClient();
   const publishedUuids = new Set(published.map((post) => post.uuid));
   const repoUuids = await client.posts.listUuidsInRepo();
   const missing = repoUuids.filter((uuid) => !publishedUuids.has(uuid));
   if (missing.length === 0) return [];
 
-  const extras: (RepoOnlyPost | null)[] = await Promise.all(
+  const extras: (DashboardPost | null)[] = await Promise.all(
     missing.map(async (uuid) => {
       const cached = options.useCache ? repoOnlyCache.get(uuid) : undefined;
       if (cached) return cached;
@@ -123,12 +116,6 @@ export async function getRepoOnlyPosts(
   return loaded;
 }
 
-/** 一覧の行から権限判定用のフィールドを落とす (クライアントへ渡さない)。 */
-function toDashboardPost({ editor, ...post }: RepoOnlyPost): DashboardPost {
-  void editor;
-  return post;
-}
-
 /**
  * リポジトリにしか無い記事のうち、ユーザーが触れるものだけを返す。
  * 他人の下書きはタイトルごと一覧から隠す。デプロイ待ちの公開記事は
@@ -136,22 +123,18 @@ function toDashboardPost({ editor, ...post }: RepoOnlyPost): DashboardPost {
  */
 async function filterVisibleRepoOnly(
   actor: PostActor,
-  posts: RepoOnlyPost[]
+  posts: DashboardPost[]
 ): Promise<DashboardPost[]> {
   const visible = await Promise.all(
     posts.map(async (post) => {
-      if (post.draft !== true || isStaff(actor)) return true;
-      // 作成者 (最古のコミット) を引く前に、編集者リストだけで決まるなら引かない
-      if (canEditPost(actor, { editor: post.editor, draft: true, creator: null })) {
-        return true;
-      }
+      // スタッフと公開記事は作成者 (最古のコミット) によらず見えるので、履歴を引かない
+      if (canEditPost(actor, { draft: post.draft })) return true;
       const creator = await PermissionService.getPostCreator(post.uuid);
-      // 履歴がまだ取れない (作成直後) 下書きは一覧に出さない。数秒で出るようになる
-      if (creator === undefined) return false;
-      return canEditPost(actor, { editor: post.editor, draft: true, creator });
+      // 履歴がまだ取れない (作成直後) 下書きは一覧に出ない。数秒で出るようになる
+      return canEditPost(actor, { draft: true, creator });
     })
   );
-  return posts.filter((_, index) => visible[index]).map(toDashboardPost);
+  return posts.filter((_, index) => visible[index]);
 }
 
 /**
@@ -159,7 +142,7 @@ async function filterVisibleRepoOnly(
  * デプロイ待ちの記事はリポジトリから補完する。
  *
  * リポジトリ側の補完は認証済みセッションのときだけ行い、下書きは
- * 触れる人 (作成者・編集者リスト・スタッフ) にだけ出す — draft の
+ * 触れる人 (作成者・スタッフ) にだけ出す — draft の
  * タイトル等を関係ない閲覧者に出さないため。
  */
 export async function getDashboardPosts(): Promise<DashboardPost[]> {
@@ -189,7 +172,7 @@ export async function getDashboardPosts(): Promise<DashboardPost[]> {
  * 公開記事は article.json の `editors` で判定する (getPostsEditedBy)。
  * draft / デプロイ待ちの記事は manifest に無いため、リポジトリの
  * コミット履歴 (`PathCommit.userId`) から判定する。
- * 触れなくなった下書き (編集者リストから外された・自分が作成者でない) は出さない。
+ * 触れなくなった下書き (自分が作成者でない) は出さない。
  */
 export async function getDashboardPostsEditedBy(
   actor: PostActor
@@ -224,14 +207,9 @@ export async function getDashboardPostsEditedBy(
               ? creatorFromHistory(commits)
               : await PermissionService.getPostCreator(post.uuid);
         }
-        const allowed = canEditPost(actor, {
-          editor: post.editor,
-          draft: post.draft,
-          creator: creator ?? null,
-        });
-        if (post.draft === true && !allowed) return null;
+        if (!canEditPost(actor, { draft: post.draft, creator })) return null;
         return {
-          post: toDashboardPost(post),
+          post,
           edits: mine.length,
           // history は新しい順
           lastEditedAt: mine[0].date,

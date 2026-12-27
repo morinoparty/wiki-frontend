@@ -1,7 +1,7 @@
 import type { AppSession } from "@/lib/auth";
 import { getHagakiClient } from "@/lib/hagaki";
 import { createTtlCache } from "@/lib/ttlCache";
-import { normalizeEditorList, type Permission } from "@/server/types";
+import type { Permission } from "@/server/types";
 import type { WikiPostDetail } from "@/types/wiki";
 
 /** 権限判定に使うログインユーザー。セッションから `toPostActor` で作る。 */
@@ -14,8 +14,6 @@ export type PostActor = {
 
 /** 権限判定に使う記事側の情報。 */
 export type PostAccessInfo = {
-  /** frontmatter の編集者リスト。空・未設定なら制限なし */
-  editor?: string[];
   /** 下書きか */
   draft?: boolean;
   /**
@@ -60,31 +58,14 @@ export function isStaff(actor: PostActor): boolean {
  * 記事を編集 (表示・保存) できるかを判定する純粋関数。I/O はしない。
  *
  * - スタッフは常に可
- * - 下書き: 作成者 ∪ 編集者リスト
- * - 公開記事: 編集者リストが空なら全員、あればリストのプレイヤーだけ
+ * - 下書き: 作成者だけ
+ * - 公開記事: ログイン済みの全員
  *
- * 作成者が特定できない (null) 下書きは、編集者リストとスタッフだけが触れる。
+ * 作成者が特定できない (null) 下書きは、スタッフだけが触れる。
  */
 export function canEditPost(actor: PostActor, post: PostAccessInfo): boolean {
-  if (isStaff(actor)) return true;
-  const userId = actor.userId.toLowerCase();
-  const editor = normalizeEditorList(post.editor);
-  if (post.draft === true) {
-    const creator = post.creator?.toLowerCase() ?? null;
-    return creator === userId || editor.includes(userId);
-  }
-  return editor.length === 0 || editor.includes(userId);
-}
-
-/**
- * 保存後の編集者リストで、保存したユーザー自身が締め出されるかを判定する純粋関数。
- * リストが空でなく本人を含まない保存は、スタッフ以外には許さない
- * (自分で直せなくなり、スタッフに頼むしかなくなるため)。
- */
-export function locksOutSelf(actor: PostActor, editor: string[] | undefined): boolean {
-  if (isStaff(actor)) return false;
-  const list = normalizeEditorList(editor);
-  return list.length > 0 && !list.includes(actor.userId.toLowerCase());
+  if (isStaff(actor) || post.draft !== true) return true;
+  return post.creator?.toLowerCase() === actor.userId.toLowerCase();
 }
 
 /**
@@ -147,37 +128,26 @@ export class PermissionService {
    * 特定の記事に対する権限をチェック。作成者は下書きのときだけ取得する
    * (公開記事の判定には不要で、GitHub API を 1 回節約できる)。
    *
-   * 保存後の状態 (`draft` / `editor` を差し替えたもの) を渡せば、
+   * 保存後の状態 (`draft` を差し替えたもの) を渡せば、
    * 「保存したあとも本人が触れるか」の判定にも使える。
    */
   static async checkPostPermission(
     actor: PostActor,
-    post: Pick<WikiPostDetail, "uuid" | "draft" | "editor">,
+    post: Pick<WikiPostDetail, "uuid" | "draft">,
     permission: Permission
   ): Promise<boolean> {
     if (!(await this.checkPermission(actor, permission))) return false;
-    // スタッフは履歴を引くまでもなく可
-    if (isStaff(actor)) return true;
-    if (post.draft !== true) {
-      return canEditPost(actor, { editor: post.editor, draft: post.draft });
-    }
-    // 編集者リストだけで決まるなら履歴を引かない
-    if (canEditPost(actor, { editor: post.editor, draft: true, creator: null })) {
-      return true;
-    }
+    // スタッフと公開記事は作成者によらず可なので、履歴を引かない
+    if (canEditPost(actor, { draft: post.draft })) return true;
     const creator = await this.getPostCreator(post.uuid);
     if (creator === undefined) {
-      // 履歴が取れないときは作成者が分からないので、編集者リストとスタッフだけに絞る
+      // 履歴が取れないときは作成者が分からないので、スタッフだけに絞る
       // (fail closed)。wiki-content は公開リポジトリで、下書きの uuid も誰でも
       // 見られるため「uuid を知っている = 作成者」とはみなせない。作成者本人の
       // 作成直後は createPost の rememberPostCreator で通る (同じ isolate の間)
       console.warn(`記事 ${post.uuid} の履歴が取れないため、作成者を特定できませんでした`);
     }
-    return canEditPost(actor, {
-      editor: post.editor,
-      draft: post.draft,
-      creator: creator ?? null,
-    });
+    return canEditPost(actor, { draft: post.draft, creator });
   }
 }
 

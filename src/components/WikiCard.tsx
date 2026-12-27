@@ -2,6 +2,7 @@ import { sva } from "styled-system/css";
 import { Link } from "@tanstack/react-router";
 import { WikiPost } from "@/types/wiki";
 import { articleImageUrl } from "@/lib/content";
+import { decodeSlug } from "@/lib/decodeSlug";
 
 const wikiCardStyles = sva({
   slots: [
@@ -52,14 +53,6 @@ const wikiCardStyles = sva({
     },
   },
 });
-
-function decodeSlug(slug: string): string {
-  try {
-    return decodeURIComponent(slug);
-  } catch {
-    return slug;
-  }
-}
 
 export default function WikiCard({ post }: { post: WikiPost }) {
   const styles = wikiCardStyles();

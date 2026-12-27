@@ -4,7 +4,7 @@
 
 **TanStack Start** のアプリケーション (`src/routes` のファイルベースルーティング、SSR + server function) で、
 Cloudflare Workers に Worker `wiki-frontend` として `cf` CLI でデプロイします。
-配信は workers.dev のみで、独自ドメインは持ちません (`https://wiki-frontend.<subdomain>.workers.dev`)。
+本番は独自ドメイン `https://wiki.morino.party` (`cloudflare.config.ts` の `domains`) で配信します。PR の preview は workers.dev です。
 Worker の設定とバインディングは `cloudflare.config.ts` にあります。
 
 ## 目的

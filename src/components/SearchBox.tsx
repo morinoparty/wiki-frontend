@@ -1,47 +1,47 @@
-import { useState, useEffect, useRef } from "react";
-import { Document as FlexSearchDocument } from "flexsearch";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Dialog } from "@ark-ui/react/dialog";
+import { Portal } from "@ark-ui/react/portal";
+import { Link } from "@tanstack/react-router";
+import { Document as FlexSearchDocument, Encoder } from "flexsearch";
 import { Search, X } from "lucide-react";
 import { Badge, IconButton, Spinner } from "@morinoparty/chlorophyll-react/components";
-import { css, sva } from "styled-system/css";
+import { sva } from "styled-system/css";
+import { decodeSlug } from "@/lib/decodeSlug";
+import type { PostDocument } from "@/lib/searchDocument";
 
-export type PostDocument = {
-  slug: string;
-  title: string;
-  date: string;
-  tags: string;
-  content: string;
-};
+/** 検索するフィールド。先に並べたものほど結果の上に出る */
+const SEARCH_FIELDS = ["title", "category", "description", "content"] as const;
 
-// SVAでスタイルを定義
-// 読み込み中スピナーの左余白（見た目そのものは chlorophyll の Spinner が持つ）
-const spinnerLayout = css({ ml: "8px" });
+/** フィールドごとの最大件数 */
+const RESULTS_PER_FIELD = 20;
 
-// タグ Badge の色味。colorPalette の既定に依存せず無彩色のアウトラインにする
-const tagBadgeColor = css({ colorPalette: "gray" });
+/** 抜粋で、検索語の前に残す文字数と全体の文字数 */
+const EXCERPT_LEAD = 24;
+const EXCERPT_LENGTH = 120;
 
 const searchBoxStyles = sva({
   slots: [
-    "container",
-    "searchLabel",
-    "searchInput",
-    "popover",
-    "popoverContent",
-    "popoverHeader",
-    "popoverHeaderTitle",
-    "popoverBody",
-    "resultsList",
-    "resultItem",
-    "resultLink",
-    "resultTitle",
-    "resultMeta",
-    "resultExcerpt",
-    "emptyResult",
+    "trigger",
+    "backdrop",
+    "positioner",
+    "content",
+    "inputRow",
+    "input",
+    "close",
+    "count",
+    "list",
+    "link",
+    "thumbnail",
+    "text",
+    "title",
+    "excerpt",
+    "meta",
+    "highlight",
+    "empty",
   ],
   base: {
-    container: {
-      position: "relative",
-    },
-    searchLabel: {
+    // サイドバーに置く検索ボタン。押すと画面中央の上寄りに検索ダイアログを開く
+    trigger: {
       display: "flex",
       alignItems: "center",
       gap: "16px",
@@ -68,145 +68,275 @@ const searchBoxStyles = sva({
       color: "colorPalette.fg",
       borderBottom: "1px solid",
       borderColor: "border.subtle",
-      cursor: "text",
-    },
-    searchInput: {
-      width: "100%",
       textStyle: "body",
+      textAlign: "left",
+      cursor: "pointer",
+      "& > span": {
+        opacity: 0.5,
+      },
+      _hover: {
+        "& > span": {
+          opacity: 0.8,
+        },
+      },
+      _focusVisible: {
+        outline: "2px solid",
+        outlineColor: "border.interactive",
+        outlineOffset: "-2px",
+      },
+    },
+    // サイドバー (z-index: 100) より手前に出す
+    backdrop: {
+      position: "fixed",
+      inset: "0",
+      zIndex: 1000,
+      bg: "black/40",
+      backdropFilter: "blur(4px)",
+    },
+    positioner: {
+      position: "fixed",
+      inset: "0",
+      zIndex: 1001,
+      display: "flex",
+      alignItems: "flex-start",
+      justifyContent: "center",
+      px: "16px",
+      pt: { base: "10vh", mdDown: "16px" },
+    },
+    content: {
+      display: "flex",
+      flexDirection: "column",
+      width: "100%",
+      maxW: "960px",
+      maxH: "80dvh",
+      overflow: "hidden",
+      bg: "bg.panel",
+      borderRadius: "20px",
+      boxShadow: "2xl",
       outline: "none",
+    },
+    inputRow: {
+      flexShrink: 0,
+      display: "flex",
+      alignItems: "center",
+      gap: { base: "16px", mdDown: "12px" },
+      px: { base: "24px", mdDown: "16px" },
+      py: { base: "18px", mdDown: "12px" },
+      color: "colorPalette.fg",
+    },
+    input: {
+      flex: 1,
+      minWidth: 0,
+      textStyle: "body",
+      fontSize: "18px",
+      outline: "none",
+      bg: "transparent",
       color: "colorPalette.fg",
       _placeholder: {
         color: "colorPalette.fg",
         opacity: 0.5,
       },
     },
-    popover: {
-      position: "absolute",
-      top: "100%",
-      left: 0,
-      right: 0,
-      mt: "8px",
-      zIndex: 40,
+    // キーボードも余白も使いにくい画面幅でだけ出す
+    close: {
+      display: { base: "none", lgDown: "inline-flex" },
+      flexShrink: 0,
     },
-    popoverContent: {
-      maxH: "70vh",
-      overflow: "hidden",
-      width: "800px",
-      boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
-      borderRadius: "24px",
-      borderWidth: "1px",
-      borderColor: "border.subtle",
-      bg: "white",
-      mx: "auto",
-      transition: "box-shadow 0.2s, border-color 0.2s",
+    count: {
+      flexShrink: 0,
+      px: { base: "24px", mdDown: "16px" },
+      py: "10px",
+      textStyle: "caption",
+      color: "colorPalette.fg.subtle",
+      borderTopWidth: "1px",
+      borderTopColor: "border.subtle",
     },
-    popoverHeader: {
-      p: "16px",
-      borderBottom: "1px solid",
-      borderColor: "border.subtle",
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      borderTopLeftRadius: "l3",
-      borderTopRightRadius: "l3",
-      bg: "colorPalette.bg.subtle",
-    },
-    popoverHeaderTitle: {
-      fontSize: "sm",
-      fontWeight: "semibold",
-      color: "colorPalette.fg",
-    },
-    popoverBody: {
-      p: 0,
-      overflowY: "auto",
-      maxH: "calc(70vh - 60px)",
-      borderBottomLeftRadius: "l3",
-      borderBottomRightRadius: "l3",
-      bg: "white",
-    },
-    resultsList: {
+    list: {
       listStyle: "none",
-      p: 0,
+      px: { base: "12px", mdDown: "4px" },
+      pb: "12px",
       m: 0,
+      overflowY: "auto",
+      overscrollBehavior: "contain",
     },
-    resultItem: {
-      p: "16px",
-      borderBottom: "1px solid",
-      borderColor: "border.subtle",
+    link: {
+      display: "grid",
+      gridTemplateColumns: { base: "176px 1fr", smDown: "96px 1fr" },
+      gap: { base: "20px", smDown: "12px" },
+      alignItems: "start",
+      p: "12px",
+      borderRadius: "10px",
+      outline: "none",
+      transition: "background 0.15s",
       _hover: {
-        bg: "colorPalette.bg.subtle",
+        bg: "colorPalette.surface.hover",
       },
-      borderRadius: "l2",
-      transition: "background 0.2s",
+      _focusVisible: {
+        bg: "colorPalette.surface.hover",
+      },
     },
-    resultLink: {
-      display: "block",
-      textDecoration: "none",
-      color: "inherit",
-      borderRadius: "l2",
+    thumbnail: {
+      width: "100%",
+      aspectRatio: "16/9",
+      borderRadius: "8px",
+      objectFit: "cover",
+      bg: "colorPalette.surface.hover",
     },
-    resultTitle: {
-      fontSize: "md",
-      fontWeight: "semibold",
-      mb: "4px",
+    text: {
+      minWidth: 0,
+    },
+    title: {
+      textStyle: "button",
+      fontSize: "16px",
+      lineHeight: "1.5",
       color: "colorPalette.fg",
     },
-    resultMeta: {
+    excerpt: {
+      mt: "2px",
+      fontSize: "13px",
+      lineHeight: "1.6",
+      color: "colorPalette.fg.subtle",
+      lineClamp: 2,
+      overflowWrap: "anywhere",
+    },
+    meta: {
       display: "flex",
+      flexWrap: "wrap",
       alignItems: "center",
-      gap: "8px",
-      mb: "8px",
-      fontSize: "sm",
+      columnGap: "8px",
+      rowGap: "2px",
+      mt: "6px",
+      // 狭い画面では日付を途中で折らず、カテゴリの下へ回す
+      whiteSpace: "nowrap",
+      textStyle: "caption",
       color: "colorPalette.fg.subtle",
     },
-    resultExcerpt: {
-      fontSize: "sm",
+    highlight: {
+      bg: "transparent",
+      fontWeight: "bold",
       color: "colorPalette.fg",
+      textDecoration: "underline",
+      textDecorationThickness: "2px",
+      textUnderlineOffset: "3px",
     },
-    emptyResult: {
-      py: "32px",
+    empty: {
+      px: "24px",
+      pt: "24px",
+      pb: "40px",
       textAlign: "center",
+      fontSize: "14px",
       color: "colorPalette.fg.subtle",
     },
   },
 });
 
-export const SearchBox = () => {
-  const indexRef = useRef<FlexSearchDocument<PostDocument> | null>(null);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [searchResults, setSearchResults] = useState<PostDocument[]>([]);
-  const [isOpen, setIsOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const styles = searchBoxStyles();
+/**
+ * FlexSearch は空白や記号で単語を区切るので、日本語と英数字の境目と句読点の後に
+ * 空白を入れておく (簡易な分かち書き)。index と検索語の両方に同じ処理をかける。
+ */
+function tokenizeJapanese(text: string): string {
+  return text
+    .replace(/([a-zA-Z0-9]+)([ぁ-んァ-ン一-龥])/g, "$1 $2")
+    .replace(/([ぁ-んァ-ン一-龥])([a-zA-Z0-9]+)/g, "$1 $2")
+    .replace(/([。、！？])/g, "$1 ");
+}
 
-  // インデックスの初期化
+/** 入力を空白で区切った検索語にする。 */
+function splitTerms(query: string): string[] {
+  return query.trim().split(/\s+/).filter(Boolean);
+}
+
+/** 検索語に一致した部分を `<mark>` で包む。 */
+function Highlight({ text, terms, className }: {
+  text: string;
+  terms: string[];
+  className?: string;
+}) {
+  if (terms.length === 0) return text;
+  const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  // キャプチャ付きの split なので、奇数番目が一致した部分になる
+  return text
+    .split(new RegExp(`(${escaped.join("|")})`, "gi"))
+    .map((segment, index) =>
+      index % 2 === 1 ? (
+        <mark key={index} className={className}>
+          {segment}
+        </mark>
+      ) : (
+        segment
+      )
+    );
+}
+
+/** 本文から検索語のまわりを抜き出す。本文に無ければ説明文 (無ければ本文の冒頭) を使う。 */
+function excerptOf(post: PostDocument, terms: string[]): string {
+  const content = post.content.toLowerCase();
+  const positions = terms
+    .map((term) => content.indexOf(term.toLowerCase()))
+    .filter((position) => position >= 0);
+  if (positions.length === 0 && post.description) return post.description;
+
+  const from =
+    positions.length === 0 ? 0 : Math.max(0, Math.min(...positions) - EXCERPT_LEAD);
+  const end = from + EXCERPT_LENGTH;
+  return (
+    (from > 0 ? "…" : "") +
+    post.content.slice(from, end) +
+    (end < post.content.length ? "…" : "")
+  );
+}
+
+/** ISO 8601 の日時を日本語の日付にする。 */
+function formatDate(date: string): string {
+  return new Date(date).toLocaleDateString("ja-JP", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
+/**
+ * 記事検索。ボタンを押すと検索ダイアログを開く。
+ *
+ * @param compact サイドバーを畳む画面幅で使う、アイコンだけのボタンにする
+ */
+export const SearchBox = ({ compact = false }: { compact?: boolean }) => {
+  const indexRef = useRef<FlexSearchDocument<PostDocument> | null>(null);
+  // index には分かち書きした値を入れるので、表示用の元の値は slug で引く
+  const postsRef = useRef(new Map<string, PostDocument>());
+  const inputRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [results, setResults] = useState<PostDocument[]>([]);
+  const [isOpen, setIsOpen] = useState(false);
+  const styles = searchBoxStyles();
+  const terms = splitTerms(searchTerm);
+
+  // インデックスの初期化。初めて開いたときに 1 度だけ読み込む
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!isOpen || indexRef.current) return;
 
     async function initializeSearchIndex() {
-      setIsLoading(true);
       try {
-        // インデックスを初期化
         const index = new FlexSearchDocument<PostDocument>({
           preset: "match",
           tokenize: "reverse",
-          document: {
-            id: "slug",
-            index: ["title", "content", "tags"],
-            store: ["slug", "title", "tags", "date", "content"],
-          },
+          // 既定では連続する同じ文字が 1 文字に縮められ、無関係な記事に一致する
+          encoder: new Encoder({ dedupe: false }),
+          document: { id: "slug", index: [...SEARCH_FIELDS] },
         });
-
-        // 検索インデックスJSONを取得
         const res = await fetch("/search-index.json");
-        const data = (await res.json()) as PostDocument[];
-
-        data.forEach((post) => {
-          index.add(post);
-        });
-
-        // インデックスを参照に保持
+        const posts = (await res.json()) as PostDocument[];
+        for (const post of posts) {
+          index.add({
+            ...post,
+            title: tokenizeJapanese(post.title),
+            description: tokenizeJapanese(post.description),
+            content: tokenizeJapanese(post.content),
+          });
+          postsRef.current.set(post.slug, post);
+        }
         indexRef.current = index;
       } catch (error) {
         console.error("検索インデックスの初期化に失敗しました:", error);
@@ -214,216 +344,150 @@ export const SearchBox = () => {
       setIsLoading(false);
     }
 
-    initializeSearchIndex();
-  }, []);
+    void initializeSearchIndex();
+  }, [isOpen]);
 
   // 検索処理
   useEffect(() => {
-    if (searchTerm.trim() === "" || isLoading || !indexRef.current) {
-      setSearchResults([]);
-      setIsOpen(false);
+    const index = indexRef.current;
+    if (searchTerm.trim() === "" || !index) {
+      setResults([]);
       return;
     }
-
-    try {
-      const titleResults = indexRef.current.search(searchTerm, {
-        index: "title",
-        enrich: true,
-        limit: 10,
-      });
-
-      const contentsResults = indexRef.current.search(searchTerm, {
-        index: "content",
-        enrich: true,
-        limit: 10,
-      });
-
-      const tagsResults = indexRef.current.search(searchTerm, {
-        index: "tags",
-        enrich: true,
-        limit: 10,
-      });
-
-      const allResults = new Map<string, PostDocument>();
-
-      // 結果の処理
-      type EnrichedResult = {
-        id: string;
-        doc: PostDocument | null;
-        highlight?: string;
-      };
-      type EnrichedDocumentSearchResult = {
-        field?: keyof PostDocument;
-        tag?: keyof PostDocument;
-        result: EnrichedResult[];
-      };
-      [titleResults, contentsResults, tagsResults].forEach((resultSet) => {
-        if (resultSet && resultSet.length > 0) {
-          (resultSet as EnrichedDocumentSearchResult[]).forEach((result) => {
-            if (result.result) {
-              result.result.forEach((item) => {
-                if (item.doc && !allResults.has(item.doc.slug)) {
-                  allResults.set(item.doc.slug, item.doc);
-                }
-              });
-            }
-          });
-        }
-      });
-
-      const results = Array.from(allResults.values());
-      setSearchResults(results);
-      setIsOpen(results.length > 0);
-    } catch (error) {
-      console.error("検索処理中にエラーが発生しました:", error);
-    }
+    const query = tokenizeJapanese(searchTerm);
+    const slugs = new Set(
+      SEARCH_FIELDS.flatMap((field) =>
+        index
+          .search(query, { index: field, limit: RESULTS_PER_FIELD })
+          .flatMap(({ result }) => result.map(String))
+      )
+    );
+    setResults(
+      [...slugs].flatMap((slug) => postsRef.current.get(slug) ?? [])
+    );
   }, [searchTerm, isLoading]);
 
-  // 検索結果のハイライト
-  const highlightText = (text: string, query: string) => {
-    if (!query.trim()) return text;
-
-    try {
-      const segments = text.split(new RegExp(`(${query})`, "gi"));
-      return segments.map((segment, index) =>
-        segment.toLowerCase() === query.toLowerCase() ? (
-          <span
-            key={index}
-            style={{
-              backgroundColor: "var(--mpc-colors-leaf-100)",
-              fontWeight: "bold",
-              color: "var(--mpc-colors-leaf-800)",
-            }}
-          >
-            {segment}
-          </span>
-        ) : (
-          segment
-        )
-      );
-    } catch {
-      return text;
-    }
-  };
-
-  // 日付をフォーマット
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("ja-JP", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-  };
-
-  // 記事の内容を抜粋（検索語を含む部分）
-  const getContentExcerpt = (
-    content: string,
-    query: string,
-    length: number = 150
-  ) => {
-    if (!query.trim()) return content.slice(0, length) + "...";
-
-    const lowerContent = content.toLowerCase();
-    const lowerQuery = query.toLowerCase();
-    const index = lowerContent.indexOf(lowerQuery);
-
-    if (index === -1) return content.slice(0, length) + "...";
-
-    const start = Math.max(0, index - length / 2);
-    const end = Math.min(content.length, index + query.length + length / 2);
-
-    return (
-      (start > 0 ? "..." : "") +
-      content.slice(start, end) +
-      (end < content.length ? "..." : "")
-    );
+  // 上下キーで入力欄と結果のあいだを移動する
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const items = [
+      ...(contentRef.current?.querySelectorAll<HTMLElement>("input, a") ?? []),
+    ];
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const next = items[items.indexOf(document.activeElement as HTMLElement) + step];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
   };
 
   return (
-    <div className={styles.container}>
-      <label className={styles.searchLabel}>
-        <Search />
-        <input
-          ref={inputRef}
-          type="search"
-          placeholder="Search..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          aria-label="記事を検索"
-          className={styles.searchInput}
-        />
-        {isLoading && <Spinner size="sm" className={spinnerLayout} />}
-      </label>
-
-      {isOpen && searchResults.length > 0 && (
-        <div className={styles.popover}>
-          <div className={styles.popoverContent}>
-            <div className={styles.popoverHeader}>
-              <h3 className={styles.popoverHeaderTitle}>
-                「{searchTerm}」の検索結果 ({searchResults.length}件)
-              </h3>
-              <IconButton
-                size="sm"
-                shape="circle"
-                onClick={() => setIsOpen(false)}
-                aria-label="閉じる"
-              >
-                <X size={16} />
-              </IconButton>
-            </div>
-            <div className={styles.popoverBody}>
-              {searchResults.length > 0 ? (
-                <div className={styles.resultsList}>
-                  {searchResults.map((result) => (
-                    <div key={result.slug} className={styles.resultItem}>
-                      <a href={`/${result.slug}`} className={styles.resultLink}>
-                        <h4 className={styles.resultTitle}>
-                          {highlightText(result.title, searchTerm)}
-                        </h4>
-                        <div className={styles.resultMeta}>
-                          <span>{formatDate(result.date)}</span>
-                          <div
-                            style={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              gap: "4px",
-                              borderRadius: "2rem",
-                            }}
-                          >
-                            {typeof result.tags === "string"
-                              ? result.tags.split(",").map((tag) => (
-                                  <Badge
-                                    key={tag}
-                                    variant="outline"
-                                    size="sm"
-                                    className={tagBadgeColor}
-                                  >
-                                    {highlightText(tag.trim(), searchTerm)}
-                                  </Badge>
-                                ))
-                              : null}
-                          </div>
-                        </div>
-                        <div className={styles.resultExcerpt}>
-                          {highlightText(
-                            getContentExcerpt(result.content, searchTerm),
-                            searchTerm
-                          )}
-                        </div>
-                      </a>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className={styles.emptyResult}>
-                  <p>検索結果がありません</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+    <Dialog.Root
+      open={isOpen}
+      onOpenChange={(details) => setIsOpen(details.open)}
+      initialFocusEl={() => inputRef.current}
+      lazyMount
+      unmountOnExit
+    >
+      {compact ? (
+        <Dialog.Trigger asChild>
+          <IconButton aria-label="記事を検索">
+            <Search />
+          </IconButton>
+        </Dialog.Trigger>
+      ) : (
+        <Dialog.Trigger className={styles.trigger}>
+          <Search aria-hidden />
+          <span>Search...</span>
+        </Dialog.Trigger>
       )}
-    </div>
+      <Portal>
+        <Dialog.Backdrop className={styles.backdrop} />
+        <Dialog.Positioner className={styles.positioner}>
+          <Dialog.Content
+            ref={contentRef}
+            className={styles.content}
+            aria-label="記事を検索"
+            onKeyDown={handleKeyDown}
+          >
+            <div className={styles.inputRow}>
+              <Search aria-hidden />
+              <input
+                ref={inputRef}
+                type="search"
+                placeholder="記事を検索"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                aria-label="記事を検索"
+                className={styles.input}
+              />
+              {isLoading && <Spinner size="sm" />}
+              <Dialog.CloseTrigger asChild>
+                <IconButton size="sm" aria-label="閉じる" className={styles.close}>
+                  <X size={16} />
+                </IconButton>
+              </Dialog.CloseTrigger>
+            </div>
+
+            {terms.length > 0 && !isLoading && (
+              <>
+                <p className={styles.count} role="status">
+                  {results.length} 件の記事
+                </p>
+                  {results.length === 0 ? (
+                    <p className={styles.empty}>
+                      「{searchTerm.trim()}」に一致する記事はありません
+                    </p>
+                  ) : (
+                    <ul className={styles.list}>
+                      {results.map((post) => (
+                        <li key={post.slug}>
+                          <Link
+                            to="/$postId"
+                            params={{ postId: decodeSlug(post.slug) }}
+                            className={styles.link}
+                            onClick={() => setIsOpen(false)}
+                          >
+                            <img
+                              className={styles.thumbnail}
+                              src={post.thumbnail ?? "/assets/placeholder.svg"}
+                              alt=""
+                              loading="lazy"
+                            />
+                            <div className={styles.text}>
+                              <h3 className={styles.title}>
+                                <Highlight
+                                  text={post.title}
+                                  terms={terms}
+                                  className={styles.highlight}
+                                />
+                              </h3>
+                              <p className={styles.excerpt}>
+                                <Highlight
+                                  text={excerptOf(post, terms)}
+                                  terms={terms}
+                                  className={styles.highlight}
+                                />
+                              </p>
+                              <div className={styles.meta}>
+                                {post.category && (
+                                  <Badge variant="outline" size="sm">
+                                    {post.category}
+                                  </Badge>
+                                )}
+                                {post.date && <time dateTime={post.date}>{formatDate(post.date)}</time>}
+                              </div>
+                            </div>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+              </>
+            )}
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
   );
 };

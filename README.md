@@ -4,7 +4,7 @@ MoripaWiki の閲覧・編集 UI。[TanStack Start](https://tanstack.com/start) 
 Cloudflare Workers で動かします。記事の読み書きは
 [hagaki](https://github.com/morinoparty/hagaki) 経由です。
 
-- 配信 URL: `https://wiki-frontend.<subdomain>.workers.dev` (Worker 名 `wiki-frontend`。独自ドメインなし)
+- 配信 URL: <https://wiki.morino.party> (Worker 名 `wiki-frontend`。`https://wiki-frontend.<subdomain>.workers.dev` でも開ける)
 - ビルド: [Vite+](https://viteplus.dev/) (`vp`)。`vite` は catalog で Vite+ のコアに差し替えている
 - デプロイ: Cloudflare CLI [`cf`](https://developers.cloudflare.com/cf/) (beta)。main への push で GitHub Actions が実行
 - コンテンツ: [morinoparty/wiki-content](https://github.com/morinoparty/wiki-content)
@@ -42,16 +42,18 @@ Cloudflare Workers で動かします。記事の読み書きは
 - `/sitemap.xml` (`src/routes/sitemap[.]xml.ts`) は、配信中の `article.json` と `categories.json` から
   トップ、カテゴリ一覧、ライセンス、各カテゴリ、各記事の URL をリクエスト時に組み立てます。draft と未デプロイの記事は載りません。
   `/robots.txt` (`src/routes/robots[.]txt.ts`) はこの sitemap を指し、`/dashboard` と `/api/` をクロール対象から外します。
-  独自ドメインがないため、どちらも URL の origin はリクエストから組み立てます (`src/lib/request-origin.ts`)。
+  本番・preview・ローカルで origin が変わるため、どちらも URL の origin はリクエストから組み立てます (`src/lib/request-origin.ts`)。
+- サイドバーの検索 (`src/components/SearchBox.tsx`) は、ビルド時に作る `public/search-index.json` を FlexSearch で引きます。
+  本文は `toSearchText` (`src/lib/searchDocument.ts`) でタグや Markdown の記法を除いてから index に入れます。
 - 未ログインで `/dashboard` に来たら、`src/routes/dashboard/route.tsx` の
   `beforeLoad` がサインイン (`/auth/sign-in?redirect=<元のパス>`) へ送ります。
 - ログインボタン (サイドバー、記事の「このページを編集」) はサインインページを経由せず、直接 MineAuth へ遷移します。
   ログイン後は押したページ (編集ボタンなら編集ページ) に戻ります。戻り先は `RedirectPathSchema` (`src/server/types.ts`) でサイト内のパスに限ります。
 - MineAuth には `openid profile email roles` のスコープを要求します。`roles` は LuckPerms のグループ名の配列で、
   better-auth の user の `roles` に入ります (`src/lib/auth.ts`)。`staff` グループのプレイヤーは記事の編集制限
-  (下書きの持ち主、frontmatter の `editor`) をすべて無視できます。詳細は [`src/server/README.md`](src/server/README.md#編集の権限)。
+  (下書きは作成者だけ) を無視できます。詳細は [`src/server/README.md`](src/server/README.md#編集の権限)。
 - roles はログインした時点のスナップショットで、セッションの間は更新されません。LuckPerms のグループを
-  変えたあとは、ログアウトしてログインし直す必要があります。記事の `editor` や下書きの作成者は
+  変えたあとは、ログアウトしてログインし直す必要があります。下書きの作成者は
   リクエストのたびに判定するため、こちらは再ログインしなくても反映されます。
 
 ### Worker の env
@@ -63,7 +65,7 @@ Cloudflare Workers で動かします。記事の読み書きは
 | `SERVER_URL` | secret | サーバー API のベース URL (例: `https://api.morino.party/`)。`<値>servers` の一覧を上から順に試し、OIDC discovery が応答した最初のサーバーを MineAuth の認証サーバーにする |
 | `HAGAKI_GITHUB_TOKEN` | secret | wiki-content を読み書きする GitHub トークン |
 
-MineAuth には `https://wiki-frontend.<subdomain>.workers.dev/api/auth/callback/MineAuth`
+MineAuth には `https://wiki.morino.party/api/auth/callback/MineAuth`
 (ローカルでは `http://localhost:5173/api/auth/callback/MineAuth`) をコールバックとして登録します。
 
 ## 初回セットアップ

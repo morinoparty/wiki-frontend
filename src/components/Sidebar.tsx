@@ -104,6 +104,12 @@ const sidebarStyles = sva({
         mdDown: "center",
       },
       alignItems: "center",
+      gap: "8px",
+      // タブレット幅は細い縦長のサイドバーなので縦に積む
+      flexDirection: {
+        base: "column",
+        mdDown: "row",
+      },
       gridRow: {
         base: "inherit",
         lgDown: "3 / 4",
@@ -227,6 +233,7 @@ export const Sidebar: React.FC<{
       <SidebarLogo />
 
       <div className={sidebarClasses.drawerContainer}>
+        <SearchBox compact />
         <SidebarDrawer>{children}</SidebarDrawer>
       </div>
 
