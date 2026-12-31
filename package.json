@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@ark-ui/react": "5.40.3",
-    "@mdxeditor/editor": "^4.6.8",
+    "@mdxeditor/editor": "^5.0.7",
     "@mdxeditor/gurx": "^1.2.4",
     "@morinoparty/chlorophyll-react": "1.1.1",
     "@morinoparty/hagaki": "^0.6.0",
