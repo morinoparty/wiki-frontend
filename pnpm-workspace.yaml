@@ -18,16 +18,21 @@ overrides:
   # @npmcli/arborist 9.6.0 を固定していて、その依存が脆弱性のある tar 7 / glob 13 / minimatch 10 を要求する。
   # 一覧の生成は Arborist の loadActual (node_modules の読み取り) だけを使うので問題ないが、
   # tar 8 では pacote の展開処理 (tar.x) が動かないため、このツールからパッケージの取得や展開はしないこと。
-  # 上流の更新で tar >=8.0.2、glob >=14.0.6、minimatch >=11.0.8 が入るようになったら削除する
+  # 上流の更新で tar >=8.0.2、glob >=15.0.14、minimatch >=11.0.8 が入るようになったら削除する
   "pacote>tar": ^8.0.2
   "node-gyp>tar": ^8.0.2
-  "cacache>glob": ^14.0.6
-  "@npmcli/map-workspaces>glob": ^14.0.6
-  "@npmcli/package-json>glob": ^14.0.6
+  "cacache>glob": ^15.0.14
+  "@npmcli/map-workspaces>glob": ^15.0.14
+  "@npmcli/package-json>glob": ^15.0.14
   "@npmcli/arborist>minimatch": ^11.0.8
   "@npmcli/map-workspaces>minimatch": ^11.0.8
   "ignore-walk>minimatch": ^11.0.8
   "@tufjs/models>minimatch": ^11.0.8
+  # 最新の miniflare / @cloudflare/vite-plugin が脆弱性のある ws 8.23.1 を固定しているため、修正版へ上げる
+  "miniflare>ws": ^8.23.4
+  "@cloudflare/vite-plugin>ws": ^8.23.4
+  # @mdxeditor/editor は最新の 5.1.0 でも脆弱性のある js-yaml 4.3.2 を固定しているため、修正版へ上げる
+  "@mdxeditor/editor>js-yaml": ^4.3.3
 
 minimumReleaseAgeExclude:
   - '@morinoparty/chlorophyll-react@0.5.0'
